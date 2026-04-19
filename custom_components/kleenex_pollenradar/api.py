@@ -274,14 +274,17 @@ class PollenApi:
         #         <li class="... tree-learn-more ...">
         #           <input data-id="TreesRiskData" type="hidden" value="high" />
         #           <p class="ppm-level tree-ppm">357 PPM</p>
+        #           <p class="allergen-type tree-type">Oak</p>
         #         </li>
         #         <li class="... grass-learn-more ...">
         #           <input data-id="GrassRiskData" type="hidden" value="low" />
         #           <p class="ppm-level grass-ppm">0 PPM</p>
+        #           <p class="allergen-type grass-type">Grass/Poaceae</p>
         #         </li>
         #         <li class="... weed-learn-more ...">
         #           <input data-id="WeedsRiskData" type="hidden" value="low" />
         #           <p class="ppm-level weed-ppm">0 PPM</p>
+        #           <p class="allergen-type weed-type">Ragweed</p>
         #         </li>
         #       </ul>
         #     </div>
@@ -315,13 +318,19 @@ class PollenApi:
             }
 
             for pollen_type, (risk_id, ppm_class) in self._pollen_na_types.items():
-                risk_input = day_div.find("input", attrs={"data-id": risk_id})
+                pollen_detail_type = self._pollen_detail_types[pollen_type]
+                allergen_li = day_div.find(
+                    "li", class_=f"{pollen_detail_type}-learn-more"
+                )
+                scope = allergen_li if isinstance(allergen_li, Tag) else day_div
+
+                risk_input = scope.find("input", attrs={"data-id": risk_id})
                 if risk_input and isinstance(risk_input, Tag):
                     pollen_level = risk_input.get("value", "") or self.determine_level_by_count(pollen_type, 0)
                 else:
                     pollen_level = self.determine_level_by_count(pollen_type, 0)
 
-                ppm_el = day_div.find("p", class_=ppm_class)
+                ppm_el = scope.find("p", class_=ppm_class)
                 count_unit = ppm_el.text.strip() if ppm_el else "0 PPM"
                 try:
                     pollen_count, unit_of_measure = count_unit.split(" ")
@@ -332,7 +341,22 @@ class PollenApi:
 
                 pollen[f"{pollen_type}_level"] = pollen_level
                 pollen[f"{pollen_type}_unit_of_measure"] = unit_of_measure.lower()
-                pollen[f"{pollen_type}_details"] = []
+
+                details: list[dict[str, Any]] = []
+                if isinstance(allergen_li, Tag):
+                    name_el = allergen_li.find(
+                        "p", class_=f"{pollen_detail_type}-type"
+                    )
+                    species = name_el.text.strip() if name_el else ""
+                    if species:
+                        details.append(
+                            {
+                                "name": species,
+                                "value": pollen[pollen_type],
+                                "level": pollen_level,
+                            }
+                        )
+                pollen[f"{pollen_type}_details"] = details
 
             self._pollen.append(pollen)
 
